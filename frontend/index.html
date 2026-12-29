@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123f35">
+  <title>Chitpandu | Chits made clear</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./config.js"></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <main>
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Chitpandu home"><span class="brand-mark">c<span>.</span></span><span>chitpandu</span></a>
+        <button id="logout" class="text-button" hidden>Log out</button>
+      </header>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <div id="snackbar" class="snackbar" role="status" aria-live="polite" hidden></div>
+      <section id="loading" class="empty-state"><span class="eyebrow">CHITPANDU</span><h1>Loading...</h1></section>
+      <section id="login-view" class="login-layout" hidden>
+        <div class="panel login-panel">
+          <span class="eyebrow">ADMIN LOGIN</span>
+          <h2>Sign in</h2>
+          <form id="login-form">
+            <label>Username<input name="username" autocomplete="username" required maxlength="100" placeholder="Username"></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="1024" placeholder="Password"></label>
+            <button class="button primary full" type="submit">Log in</button>
+          </form>
+        </div>
+      </section>
+      <section id="admin-view" hidden>
+        <div class="page-heading"><div><h1>Members &amp; contributions</h1></div><button id="new-user" class="button primary" type="button">+ Add member</button></div>
+        <details id="plan-settings" class="plan-settings">
+          <summary>Plan settings</summary>
+          <div id="plans-list" class="plans-list"></div>
+          <button id="new-plan" class="button secondary" type="button">+ Create plan</button>
+        </details>
+        <div class="workspace-grid">
+          <section class="panel member-panel">
+            <div class="panel-heading"><h2>Members</h2><span id="list-count" class="pill">0</span></div>
+            <label class="search-label"><span class="sr-only">Search members by name or phone</span><input id="search" type="search" placeholder="Search name or phone..."></label>
+            <div id="members-list" class="members-list"></div>
+          </section>
+          <section id="member-detail" class="detail-panel">
+            <div class="empty-state panel"><span class="empty-icon">&#9678;</span><h2>Select a member</h2><p>View their chits, add contributions, or send an update.</p></div>
+          </section>
+        </div>
+      </section>
+      <section id="public-view" hidden>
+        <div class="page-heading"><div><h1 id="public-name"></h1><p class="muted">Your current contributions and past records.</p></div></div>
+        <div id="public-summary" class="stats"></div>
+        <div id="public-tabs" class="chit-tabs" role="group" aria-label="Select a chit plan"></div>
+        <div id="public-chits"></div>
+      </section>
+      <section id="error-view" class="empty-state panel" hidden>
+        <h1>We couldn't open this page</h1><p id="page-error"></p>
+        <p class="muted">Use the full private link shared by your administrator.</p>
+        <button id="retry-page" class="button secondary">Try again</button>
+      </section>
+      <footer>Chitpandu</footer>
+    </main>
+  </div>
+  <dialog id="plan-dialog">
+    <div class="dialog-heading"><div><span class="eyebrow">PLAN CONFIGURATION</span><h2 id="plan-dialog-title">Create plan</h2></div><button class="close-dialog icon-button" aria-label="Close dialog">&times;</button></div>
+    <form id="plan-form">
+      <input name="plan_id" type="hidden">
+      <label>Plan name<input name="name" required maxlength="100" placeholder="e.g. Monthly cash plan"></label>
+      <label>Plan type<select id="plan-type" name="plan_type" required><option value="cash">Cash return</option><option value="product">Product bundle</option></select></label>
+      <div class="form-grid">
+        <label>Monthly amount (INR)<input name="monthly_amount" type="number" min="0.01" max="1000000000" step="0.01" required placeholder="1,000"></label>
+        <label>Duration (months)<input name="duration_months" type="number" min="1" max="120" step="1" required value="10"></label>
+      </div>
+      <label id="cash-fields">Return bonus at maturity (INR)<input name="cash_bonus" type="number" min="0" max="1000000000" step="0.01" value="0"></label>
+      <div id="product-fields" class="product-fields" hidden>
+        <div class="product-items-header"><strong>Product items</strong><button id="add-product-item" class="button secondary" type="button">+ Add item</button></div>
+        <div id="product-item-list" class="product-item-list"></div>
+        <small>Add up to 25 items. Set each item name, quantity, and unit before saving.</small>
+      </div>
+      <button class="button primary full" type="submit">Save plan</button>
+    </form>
+  </dialog>
+  <dialog id="user-dialog">
+    <div class="dialog-heading"><div><span class="eyebrow">NEW MEMBER</span><h2>Add a member</h2></div><button class="close-dialog icon-button" aria-label="Close dialog">&times;</button></div>
+    <form id="user-form">
+      <label>Full name<input name="name" required maxlength="100" placeholder="Full name"></label>
+      <label>WhatsApp phone number<input name="phone" type="tel" required pattern="\+?[1-9][0-9]{7,14}" maxlength="16" placeholder="Country code and number"><small>Include country code. No spaces or dashes.</small></label>
+      <label>Contribution plan<select name="plan_id" id="user-plan" required></select></label>
+      <div id="user-plan-preview" class="plan-preview" aria-live="polite"></div>
+      <label>First payment date<input name="start_date" type="date" id="user-start-date" required></label>
+      <p class="muted">A private link will be created for this member.</p>
+      <button class="button primary full" type="submit">Create member</button>
+    </form>
+  </dialog>
+  <dialog id="chit-dialog">
+    <div class="dialog-heading"><div><span class="eyebrow">NEW CONTRIBUTION</span><h2>Add chit</h2></div><button class="close-dialog icon-button" aria-label="Close dialog">&times;</button></div>
+    <form id="chit-form">
+      <label>Contribution plan<select name="plan_id" id="chit-plan" required></select></label>
+      <div id="chit-plan-preview" class="plan-preview" aria-live="polite"></div>
+      <label>First payment date<input name="start_date" type="date" id="chit-start-date" required></label>
+      <button class="button primary full" type="submit">Save chit</button>
+    </form>
+  </dialog>
+</body>
+</html>

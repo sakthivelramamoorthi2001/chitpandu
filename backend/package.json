@@ -1,0 +1,19 @@
+{
+  "name": "chitpandu",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "seed:mock": "node --env-file-if-exists=.env seed.js",
+    "clear:mock": "node --env-file-if-exists=.env clear-demo.js",
+    "check": "node --check server.js && node --check database.js && node --check seed.js && node --check clear-demo.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mysql2": "^3.27.0"
+  }
+}
