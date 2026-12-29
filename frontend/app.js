@@ -2,7 +2,8 @@ const $ = selector => document.querySelector(selector);
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value));
 const prettyDate = value => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T00:00:00`));
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-const apiBaseUrl = String(window.CHITPANDU_API_BASE_URL || '').replace(/\/+$/, '');
+const configuredApiUrl = String(window.CHITPANDU_API_BASE_URL || '').trim();
+const apiBaseUrl = configuredApiUrl ? new URL(configuredApiUrl).origin : '';
 const emptyDetail = $('#member-detail').innerHTML;
 let token = '';
 let users = [];
@@ -229,6 +230,57 @@ renderProductItems(plan.items);
   $('#plan-dialog').showModal();
 }
 const planTypeName = type => type === 'cash' ? 'Cash return' : type === 'product' ? 'Product bundle' : 'Legacy';
+function paymentSummary(chit) {
+  const installments = chit.installments || [];
+  if (!installments.length) {
+    return `<section class="payment-summary" data-payment-summary><strong>Payment breakdown unavailable</strong><small>This older plan has no recorded monthly payment schedule.</small></section>`;
+  }
+
+  const paid = installments.reduce((sum, item) =>
+    sum + (item.payment_status === 'paid' ? Number(item.amount) : 0), 0);
+  const remaining = installments.reduce((sum, item) =>
+    sum + (item.payment_status === 'pending' ? Number(item.amount) : 0), 0);
+  const total = installments.reduce((sum, item) => sum + Number(item.amount), 0);
+  const paidCount = installments.filter(item => item.payment_status === 'paid').length;
+  const progress = Math.round((paidCount / installments.length) * 100);
+
+  return `<section class="payment-summary" data-payment-summary aria-label="Payment breakdown">
+    <div class="payment-summary-grid">
+      <div><span>Paid so far</span><strong>${money(paid)}</strong></div>
+      <div><span>Still to pay</span><strong>${money(remaining)}</strong></div>
+      <div><span>Total scheduled</span><strong>${money(total)}</strong></div>
+    </div>
+    <div class="payment-progress" role="progressbar" aria-label="Monthly payments paid" aria-valuemin="0" aria-valuemax="${installments.length}" aria-valuenow="${paidCount}">
+      <span style="width:${progress}%"></span>
+    </div>
+    <small>${paidCount} of ${installments.length} monthly payments paid (${progress}%).</small>
+  </section>`;
+}
+function memberPaymentOverview(chits) {
+  if (!chits.length) return '';
+  const installments = chits.flatMap(chit => chit.installments || []);
+  const paid = installments.reduce((sum, item) =>
+    sum + (item.payment_status === 'paid' ? Number(item.amount) : 0), 0);
+  const remaining = installments.reduce((sum, item) =>
+    sum + (item.payment_status === 'pending' ? Number(item.amount) : 0), 0);
+  const total = installments.reduce((sum, item) => sum + Number(item.amount), 0);
+  const paidCount = installments.filter(item => item.payment_status === 'paid').length;
+  const unscheduled = chits.filter(chit => !chit.installments?.length).length;
+  const note = installments.length
+    ? `Across ${chits.length} chit${chits.length === 1 ? '' : 's'}${unscheduled ? `; ${unscheduled} older chit${unscheduled === 1 ? ' has' : 's have'} no payment schedule and are excluded` : ''}.`
+    : 'No monthly payment schedules are recorded for this member.';
+
+  return `<section id="member-payment-overview" class="member-payment-overview" aria-label="Member payment overview">
+    <h3>Payment overview</h3>
+    ${installments.length ? `<div class="member-payment-stats">
+      <div><span>Collected so far</span><strong>${money(paid)}</strong></div>
+      <div><span>Still due</span><strong>${money(remaining)}</strong></div>
+      <div><span>Total scheduled</span><strong>${money(total)}</strong></div>
+      <div><span>Monthly payments paid</span><strong>${paidCount} / ${installments.length}</strong></div>
+    </div>` : ''}
+    <small>${note}</small>
+  </section>`;
+}
 function card(chit, editable) {
   const installments = chit.installments || [];
   const items = chit.items || [];
@@ -243,14 +295,14 @@ function card(chit, editable) {
     : chit.plan_type === 'product'
       ? `<div class="maturity-summary"><span>Products at month ${chit.duration_months}</span><ul class="product-list">${items.map(item => `<li>${escapeHtml(item.name)} · ${escapeHtml(item.quantity)} ${escapeHtml(item.unit)}</li>`).join('')}</ul></div>`
       : `<div class="maturity-summary"><span>Total chit value</span><strong>${money(chit.total_amount)}</strong></div>`;
-  const paymentList = installments.length
+  const paymentList = installments.length
     ? `<details class="installment-list" open><summary data-installment-summary>Monthly payments · ${paidCount}/${installments.length} paid</summary><div class="installment-rows">${installments.map(item => `<div class="installment-row" data-installment-row="${item.id}"><div><strong>Month ${item.installment_no}</strong><small>${prettyDate(item.due_date)} · ${money(item.amount)}</small></div><span class="status ${item.payment_status}">${item.payment_status === 'paid' ? 'Paid' : 'Due'}</span>${editable ? `<button class="button secondary" type="button" data-installment="${item.id}" data-next-status="${item.payment_status === 'paid' ? 'pending' : 'paid'}">Mark ${item.payment_status === 'paid' ? 'due' : 'paid'}</button>` : ''}</div>`).join('')}</div></details>`
-    : '<p class="muted legacy-note">This older record has no monthly payment schedule.</p>';
+    : '';
   return `<article class="chit-card ${chit.lifecycle === 'completed' ? 'completed' : ''}" data-chit-card="${chit.id}">
     <div class="card-heading"><h3>${escapeHtml(chit.name)}</h3><span class="status ${chit.payment_status}" data-chit-status>${statusLabel}</span></div>
     <div class="amount">${money(chit.monthly_amount)}</div><div class="amount-caption">MONTHLY CONTRIBUTION</div>
     <dl class="card-data"><div><dt>Plan type</dt><dd>${isCash ? 'Cash return' : chit.plan_type === 'product' ? 'Product bundle' : 'Legacy'}</dd></div><div><dt>Duration</dt><dd>${chit.duration_months} months</dd></div><div><dt>First payment</dt><dd>${prettyDate(chit.start_date)}</dd></div><div><dt>${chit.lifecycle === 'completed' ? 'Last due date' : 'Next payment'}</dt><dd data-chit-due-date>${prettyDate(chit.due_date)}</dd></div></dl>
-    ${maturity}${paymentList}
+    ${maturity}${paymentSummary(chit)}${paymentList}
     ${editable ? `<div class="card-controls"><button class="button secondary" data-lifecycle="${chit.id}" ${canSettle ? '' : 'disabled title="Mark all monthly payments paid before settlement."'}>${chit.lifecycle === 'active' ? 'Mark settled' : 'Restore to active'}</button></div>` : ''}
   </article>`;
 }
@@ -262,6 +314,7 @@ function updatePaymentCard(chit, installment) {
   const headerStatus = cardElement.querySelector('[data-chit-status]');
   headerStatus.className = `status ${chit.payment_status}`;
   headerStatus.textContent = statusLabel;
+  cardElement.querySelector('[data-payment-summary]').outerHTML = paymentSummary(chit);
   const dueDate = chit.installments.find(item => item.payment_status === 'pending')?.due_date ||
     installment.due_date;
   cardElement.querySelector('[data-chit-due-date]').textContent = prettyDate(dueDate);
@@ -323,6 +376,7 @@ $('#member-detail').innerHTML = '<button class="mobile-back" id="back-to-members
     renderMembers();
     $('#member-detail').innerHTML = `<button class="mobile-back" id="back-to-members" type="button">&larr; Back to members</button><div class="panel"><div class="detail-top"><span class="avatar">${escapeHtml(initials(user.name))}</span><div><h2>${escapeHtml(user.name)}</h2><p class="muted">+${escapeHtml(user.phone)}</p></div></div>
       <div class="member-actions"><button class="button primary" id="add-chit">+ Add chit</button><button class="button secondary" id="copy-link">Copy private link</button><a class="button secondary" href="${escapeHtml(user.link)}" target="_blank" rel="noopener noreferrer">View page &nearr;</a><button class="button secondary" id="notify-member">Send WhatsApp</button></div></div>
+      ${memberPaymentOverview(chits)}
       ${chits.length ? `<label class="chit-picker">View chit plan<select id="member-chit-select">${chitOptions(chits, selectedChitId)}</select></label>` : ''}
       <div id="member-chit-view">${renderChitCard(chits.find(chit => chit.id === selectedChitId), true)}</div>`;
   } catch (error) {
@@ -541,6 +595,7 @@ $('#member-detail').addEventListener('click', event => {
       chit.payment_status = paidCount === chit.installments.length ? 'paid' : 'pending';
       chit.due_date = chit.installments.find(item => item.payment_status === 'pending')?.due_date || updatedInstallment.due_date;
       updatePaymentCard(chit, installment);
+      $('#member-payment-overview').outerHTML = memberPaymentOverview(selectedChits);
       showSnackbar(`Month ${installment.installment_no} marked ${action}.`);
     } else if (button.dataset.lifecycle) {
       const chit = selectedChits.find(item => item.id === Number(button.dataset.payment || button.dataset.lifecycle));
